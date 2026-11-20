@@ -1,0 +1,6 @@
+# The row loads index.js as the Host half (a no-op Cordis plugin: every surface
+# this bundle adds lives in the browser); the package's `dsh.client` declaration
+# makes the web app load ./client.js as the Client half.
+- insert:
+    - id: dsh-text-annotator
+      name: dsh-text-annotator

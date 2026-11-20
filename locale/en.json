@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Text annotations",
+    "description": "Open text files through a right-sidebar file tree, each in its own tab. Tabs start read-only. Toggle Annotate to select lines and send their ranges, quoted text, and a note to the current session from a floating comment box. Toggle Edit to modify the complete file directly; Enter sends an annotation and ⌘/Ctrl+S saves an edit. Saves are atomic and version-guarded so they never overwrite a newer external change. Editing is capped at 2 MiB and writes follow the session's sandbox policy."
+  }
+}
