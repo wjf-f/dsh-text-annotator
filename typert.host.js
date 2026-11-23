@@ -1,13 +1,21 @@
+import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
 
 // A linked bundle has no package-local node_modules. Resolve the schema runtime
 // from the DSH installation that is loading this manifest, not from the source
 // checkout's incidental parent directories.
-const anchors = [process.env.DSH_INSTALL_DIR, process.argv[1]].filter(Boolean)
+// DSH_INSTALL_DIR is a directory (or package.json); argv[1] is a file,
+// often the npm bin symlink. Resolve that symlink before looking up dependencies.
+const installDir = process.env.DSH_INSTALL_DIR
+const anchors = [
+  installDir && (installDir.endsWith('.json') ? installDir : resolve(installDir, 'package.json')),
+  process.argv[1],
+].filter(Boolean)
 let z
 for (const anchor of anchors) {
   try {
-    const require = createRequire(anchor.endsWith('.json') ? anchor : anchor + '/package.json')
+    const require = createRequire(realpathSync(anchor))
     z = require('@deepseek-ai/schemastery')
     break
   } catch (_error) { /* try the next runtime anchor */ }

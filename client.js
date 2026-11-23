@@ -102,6 +102,8 @@ window.__ModuleLoader__.load({
       'mode.annotateHint': '开启或关闭选行标注',
       'mode.edit': '编辑',
       'mode.editHint': '编辑并保存文件',
+      'viewer.wrapOn': '开启自动换行',
+      'viewer.wrapOff': '取消自动换行',
       'edit.loading': '正在加载完整文件…',
       'edit.loadFailed': '无法进入编辑：{message}',
       'edit.save': '保存',
@@ -166,6 +168,8 @@ window.__ModuleLoader__.load({
       'mode.annotateHint': 'Toggle line annotations',
       'mode.edit': 'Edit',
       'mode.editHint': 'Edit and save this file',
+      'viewer.wrapOn': 'Wrap long lines',
+      'viewer.wrapOff': 'Disable line wrapping',
       'edit.loading': 'Loading the complete file…',
       'edit.loadFailed': 'Cannot start editing: {message}',
       'edit.save': 'Save',
@@ -297,6 +301,7 @@ window.__ModuleLoader__.load({
         return {
           path: path,
           pickerRoot: typeof parsed.pickerRoot === 'string' ? parsed.pickerRoot : '',
+          wrap: parsed.wrap !== false,
           pickerExpanded: Array.isArray(parsed.pickerExpanded)
             ? parsed.pickerExpanded.filter(function valid(value) { return typeof value === 'string' }).slice(0, 200)
             : [],
@@ -398,6 +403,7 @@ window.__ModuleLoader__.load({
         localStorage.setItem(STORAGE_PREFIX + storageKey, JSON.stringify({
           path: state.path,
           pickerRoot: state.pickerRoot || '',
+          wrap: state.wrap !== false,
           pickerExpanded: state.pickerExpanded || [],
         }))
       } catch (_error) {
@@ -476,7 +482,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Paper-plane glyph for the floating composer's send action. */    /** Paper-plane glyph for the floating composer's send action. */
+    /** Paper-plane glyph for the floating composer's send action. */
     function SendIcon() {
       return h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', 'aria-hidden': true, focusable: false },
         h('path', { d: 'm21 3-7.2 18-3.8-8.2L2 9l19-6z', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }),
@@ -509,11 +515,39 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Reload glyph for the re-read control. */
-    function ReloadIcon() {
-      return h('svg', { viewBox: '0 0 20 20', width: 15, height: 15, fill: 'none', 'aria-hidden': true, focusable: false },
-        h('path', { d: 'M15.6 7.5A6 6 0 1 0 16 11.6', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }),
-        h('path', { d: 'M16.2 4.4v3.4h-3.4', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+    /** Wrap and reload glyphs in the same 24-grid family as the mode icons. */
+    function WrapIcon(props) {
+      const size = props && typeof props.size === 'number' ? props.size : 16
+      return h('svg', {
+        viewBox: '0 0 24 24', width: size, height: size, fill: 'none',
+        'aria-hidden': true, focusable: false, className: props && props.className,
+      },
+        h('path', {
+          d: 'M4 6h16M4 12h11a3.5 3.5 0 0 1 0 7H9M4 19h2',
+          stroke: 'currentColor', strokeWidth: 1.65, strokeLinecap: 'round', strokeLinejoin: 'round',
+        }),
+        h('path', {
+          d: 'm11.5 16-3 3 3 3',
+          stroke: 'currentColor', strokeWidth: 1.65, strokeLinecap: 'round', strokeLinejoin: 'round',
+        }),
+      )
+    }
+
+    /** Circular arrow for re-reading the current file. */
+    function ReloadIcon(props) {
+      const size = props && typeof props.size === 'number' ? props.size : 16
+      return h('svg', {
+        viewBox: '0 0 24 24', width: size, height: size, fill: 'none',
+        'aria-hidden': true, focusable: false, className: props && props.className,
+      },
+        h('path', {
+          d: 'M19.2 8.2A8 8 0 1 0 20 14',
+          stroke: 'currentColor', strokeWidth: 1.65, strokeLinecap: 'round',
+        }),
+        h('path', {
+          d: 'M20 4.5v4.8h-4.8',
+          stroke: 'currentColor', strokeWidth: 1.65, strokeLinecap: 'round', strokeLinejoin: 'round',
+        }),
       )
     }
 
@@ -558,6 +592,8 @@ window.__ModuleLoader__.load({
       @media (hover:hover){.dta-ln:hover{color:var(--dsw-alias-label-primary,inherit);background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14));}}
       .dta-ln:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4176e6));outline-offset:-1px;}
       .dta-tx{flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:19px;}
+      .dta-scroll.is-wrap .dta-line{align-items:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;}
+      .dta-scroll.is-wrap .dta-tx{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;}
       .dta-center{padding:18px 14px;color:var(--dsw-alias-label-secondary,inherit);}
       .dta-center-error{color:var(--dsw-alias-state-error-primary,#d34b4b);}
       .dta-more-wrap{display:flex;justify-content:center;padding:8px 0 12px;}
@@ -665,6 +701,7 @@ window.__ModuleLoader__.load({
       const [path, setPath] = useState(initialPath)
       const [pathDraft, setPathDraft] = useState(initialPath)
       const [reloadToken, setReloadToken] = useState(0)
+      const [wrap, setWrap] = useState(storedRef.current.wrap !== false)
       const [page, setPage] = useState({ status: 'idle', lines: [], absolutePath: '', eof: true, error: null, loadingMore: false })
       // Selected line numbers, sorted and unique: a click toggles one line, so
       // the selection is a set rather than one contiguous range.
@@ -754,8 +791,8 @@ window.__ModuleLoader__.load({
 
       /** Keep this panel's state across a remount of the tab body. */
       useEffect(function persist() {
-        writeStored(storageKey, { path: path, pickerRoot: picker.root, pickerExpanded: picker.expanded })
-      }, [storageKey, path, picker.root, picker.expanded])
+        writeStored(storageKey, { path: path, pickerRoot: picker.root, pickerExpanded: picker.expanded, wrap: wrap })
+      }, [storageKey, path, picker.root, picker.expanded, wrap])
 
       /** Clear a success receipt after a moment; a failure stays until the next action. */
       useEffect(function clearStatus() {
@@ -796,7 +833,7 @@ window.__ModuleLoader__.load({
           ? above
           : Math.min(below, Math.max(viewTop + 6, viewBottom - measured - 6))
         setPopover({ top: top })
-      }, [selection, page, mode])
+      }, [selection, page, mode, wrap])
 
       /**
        * Track the text's horizontal viewport.
@@ -1260,6 +1297,14 @@ window.__ModuleLoader__.load({
             onClick: toggleEdit,
           }, h(EditIcon, { size: 17 })) : null,
           path ? h('button', {
+            className: wrap ? 'dta-iconbtn is-active' : 'dta-iconbtn',
+            type: 'button',
+            title: wrap ? t('viewer.wrapOff') : t('viewer.wrapOn'),
+            'aria-label': wrap ? t('viewer.wrapOff') : t('viewer.wrapOn'),
+            'aria-pressed': wrap,
+            onClick: function toggleWrap() { setWrap(function toggle(value) { return !value }) },
+          }, h(WrapIcon, { size: 17 })) : null,
+          path ? h('button', {
             className: 'dta-iconbtn', type: 'button',
             title: picker.open ? t('panel.closePicker') : t('panel.browse'),
             'aria-label': picker.open ? t('panel.closePicker') : t('panel.browse'),
@@ -1274,7 +1319,7 @@ window.__ModuleLoader__.load({
             className: 'dta-iconbtn', type: 'button', title: t('panel.reload'), 'aria-label': t('panel.reload'),
             disabled: !path || mode === 'edit',
             onClick: function reload() { setReloadToken(function bump(token) { return token + 1 }) },
-          }, h(ReloadIcon, null)),
+          }, h(ReloadIcon, { size: 17 })),
         )
       }
 
@@ -1375,7 +1420,7 @@ window.__ModuleLoader__.load({
                 className: 'dta-iconbtn', type: 'button',
                 title: t('panel.reload'), 'aria-label': t('panel.reload'),
                 onClick: function refresh() { refreshTree() },
-              }, h(ReloadIcon, null)),
+              }, h(ReloadIcon, { size: 17 })),
             ),
           ),
           h('form', {
@@ -1440,7 +1485,7 @@ window.__ModuleLoader__.load({
             }, page.loadingMore ? t('panel.loadingMore') : t('panel.loadMore', { count: String(page.lines.length) })),
           ))
         }
-        return h('div', { className: 'dta-scroll', ref: scrollRef, onMouseDown: handlePress }, rows)
+        return h('div', { className: wrap ? 'dta-scroll is-wrap' : 'dta-scroll', ref: scrollRef, onMouseDown: handlePress }, rows)
       }
 
       /** Begin dragging from the card's padding or gaps, never from its controls. */
@@ -1501,6 +1546,7 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'dta-editor-wrap' },
           h('textarea', {
             className: 'dta-editor',
+            wrap: wrap ? 'soft' : 'off',
             value: draft,
             disabled: savingEdit,
             spellCheck: false,
@@ -1623,9 +1669,12 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** Directory rows sort by name, case-insensitively. */
+    /** The same natural, case-insensitive name order as DSH's built-in file tree. */
+    const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+    /** Directory rows sort naturally, so file2 precedes file10. */
     function byName(left, right) {
-      return String(left.name).localeCompare(String(right.name), undefined, { sensitivity: 'base' })
+      return NAME_COLLATOR.compare(String(left.name), String(right.name))
     }
 
     /* ------------------------------------------------------------------ */

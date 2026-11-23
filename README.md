@@ -22,8 +22,10 @@ line by line and turns a line selection plus a note into one message for the ses
    workspace file chooser.
 2. Pick a file: expand folders inline in the workspace tree, or type a workspace-relative or
    absolute path and press **打开 / Open**. Directory children load lazily on first expansion and
-   stay cached when collapsed. The tree stays in its own **选择文件** tab and each file opens in a
-   new tab named after it. Switching between directory and file tabs preserves each tab's expanded
+   stay cached when collapsed. Each level uses DSH's built-in natural order: directories first,
+   then case-insensitive numeric-aware names, so `file2` and `第2章` precede `file10` and
+   `第10章`. The tree stays in its own **选择文件** tab and each file opens in a new tab named
+   after it. Switching between directory and file tabs preserves each tab's expanded
    folders, file, selection, and comment state; the expanded folders are also restored after a
    remount. Reopening the browser reveals the same tree rather than resetting to the root.
 3. Select lines: click a line to select it and click it again to drop it — a click anywhere on the
@@ -55,7 +57,12 @@ line by line and turns a line selection plus a note into one message for the ses
 
 ## Read, annotate, and edit modes
 
-Every file tab starts **read-only**. The file bar has two independent toggles:
+Every file tab starts **read-only**. The file bar also provides a soft-wrap control and a reload
+control. Soft wrap is enabled by default: long lines fold to the
+panel width without changing file content; turn it off to scroll horizontally. The preference is
+remembered per tab and also applies to the editor.
+
+The two independent mode toggles are:
 
 - **标注 / Annotate** enables line selection and the floating comment box. Click it again to return to
   read-only mode; without it, clicking or dragging text does not create an annotation.
