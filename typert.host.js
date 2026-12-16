@@ -1,45 +1,68 @@
-import { realpathSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
+/**
+ * Host half Typert manifest for dsh-text-annotator.
+ *
+ * The browser reads files through the shipped workspaceFiles Remote. Its own
+ * `textAnnotator/writeFile` Remote is declared here for the Host side; the
+ * browser half mounts the matching Client contribution from client.js.
+ *
+ * Codecs are self-contained: no Zod or Schemastery runtime is resolved from
+ * the DSH installation, so the linked bundle works across DSH 0.2.x and 0.3.x.
+ * The Host Gateway invokes `codec.create().parse(value)` while decoding.
+ */
 
-// A linked bundle has no package-local node_modules. Resolve the schema runtime
-// from the DSH installation that is loading this manifest, not from the source
-// checkout's incidental parent directories.
-// DSH_INSTALL_DIR is a directory (or package.json); argv[1] is a file,
-// often the npm bin symlink. Resolve that symlink before looking up dependencies.
-const installDir = process.env.DSH_INSTALL_DIR
-const anchors = [
-  installDir && (installDir.endsWith('.json') ? installDir : resolve(installDir, 'package.json')),
-  process.argv[1],
-].filter(Boolean)
-let z
-for (const anchor of anchors) {
-  try {
-    const require = createRequire(realpathSync(anchor))
-    z = require('@deepseek-ai/schemastery')
-    break
-  } catch (_error) { /* try the next runtime anchor */ }
+const MAX_PATH_CHARS = 32768
+const MAX_SESSION_ID_CHARS = 512
+const MAX_VERSION_CHARS = 1024
+const MAX_EDIT_BYTES = 2 * 1024 * 1024
+
+function invalid(message) {
+  throw new TypeError('text-annotator: ' + message)
 }
-if (!z) throw new Error('dsh-text-annotator: cannot resolve @deepseek-ai/schemastery from the running DSH installation')
 
-const strictCodec = (name, schema) => ({
-  mode: 'strict',
-  typeSymbol: 'dsh-text-annotator#' + name,
-  schema,
-  create: () => schema,
-})
+function stringField(value, field, maximum) {
+  if (typeof value !== 'string' || value.length === 0) invalid(`${field} must be a non-empty string`)
+  if (value.length > maximum) invalid(`${field} is longer than ${maximum} characters`)
+  return value
+}
 
-const writeRequest = z.object({
-  sessionId: z.string().min(1).max(512),
-  path: z.string().min(1).max(32768),
-  content: z.string().max(2 * 1024 * 1024),
-  expectedVersion: z.string().min(1).max(1024),
-})
+function objectField(value, field) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid(`${field} must be an object`)
+  return value
+}
 
-const writeResult = z.object({
-  version: z.string().min(1),
-  absolutePath: z.string().min(1),
-})
+/** Validate one `writeFile` request object. */
+function parseWriteRequest(value) {
+  const request = objectField(value, 'request')
+  const content = request.content
+  if (typeof content !== 'string') invalid('content must be a string')
+  if (content.length > MAX_EDIT_BYTES) invalid('content is larger than 2 MiB')
+  return {
+    sessionId: stringField(request.sessionId, 'sessionId', MAX_SESSION_ID_CHARS),
+    path: stringField(request.path, 'path', MAX_PATH_CHARS),
+    content,
+    expectedVersion: stringField(request.expectedVersion, 'expectedVersion', MAX_VERSION_CHARS),
+  }
+}
+
+/** Validate one `writeFile` result object. */
+function parseWriteResult(value) {
+  const result = objectField(value, 'result')
+  return {
+    version: stringField(result.version, 'version', MAX_VERSION_CHARS),
+    absolutePath: stringField(result.absolutePath, 'absolutePath', MAX_PATH_CHARS),
+  }
+}
+
+/** A strict codec exposing the `create().parse()` boundary the Gateway uses. */
+function strictCodec(name, parse) {
+  const schema = { parse }
+  return {
+    mode: 'strict',
+    typeSymbol: 'dsh-text-annotator#' + name,
+    schema,
+    create: () => schema,
+  }
+}
 
 export const TYPERT = {
   package: 'dsh-text-annotator',
@@ -55,9 +78,9 @@ export const TYPERT = {
       name: 'request',
       wire: 'request',
       source: 'json',
-      codec: strictCodec('WriteFileRequest', writeRequest),
+      codec: strictCodec('WriteFileRequest', parseWriteRequest),
     }],
-    result: strictCodec('WriteFileResult', writeResult),
+    result: strictCodec('WriteFileResult', parseWriteResult),
   }],
   model: {
     services: [{

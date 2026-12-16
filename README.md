@@ -7,8 +7,9 @@ selected lines into the current session.
 
 Clone or download this repository, then open **Plugins → Add plugin** in DeepSeek Harness and
 select the `text-annotator` directory. No build step or dependency installation is required.
-The plugin has been verified with DSH **0.2.2-rc.5**; compatibility with other releases is not
-yet verified.
+The plugin was initially built for DSH 0.2.2 and updated for **DSH 0.3.0-rc.2**. Other releases
+are not verified. After upgrading DSH across a major release, restart the web server so the Host
+Typert manifest and Client Remote contribution are reloaded.
 
 ## What it adds
 
@@ -70,10 +71,12 @@ The two independent mode toggles are:
   **放弃修改 / Discard changes** restores the loaded text and leaves edit mode. Annotation and editing
   are mutually exclusive, and a dirty editor cannot be left silently.
 
-Writes go through this bundle's `textAnnotator/writeFile` Host Remote. The Host resolves the path
-against the Session workspace, applies the Session's current sandbox policy, and atomically replaces
-the file only when its version still matches the editor's loaded version. A newer external change is
-reported instead of overwritten. Editing is limited to files up to **2 MiB**.
+Writes go through this bundle's `textAnnotator/writeFile` Host Remote. DSH 0.3 mounts only its
+built-in Remote namespaces by default, so the browser half mounts this plugin's own
+`TypertRemoteContribution` through `ctx.remote.$mount()` before offering Save. The Host resolves the
+path against the Session workspace, applies the Session's current sandbox policy, and atomically
+replaces the file only when its version still matches the editor's loaded version. A newer external
+change is reported instead of overwritten. Editing is limited to files up to **2 MiB**.
 
 ## How it works
 

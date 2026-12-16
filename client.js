@@ -52,6 +52,37 @@ window.__ModuleLoader__.load({
     const MAX_LINE_CHARS = 400
     /** Complete-file editing cap, also enforced by the write schema. */
     const MAX_EDIT_BYTES = 2 * 1024 * 1024
+    /**
+     * Client-side contribution for this plugin's write Remote.
+     *
+     * DSH 0.3 mounts only the built-in Host-for-Client contributions in
+     * `dsh-api-remotes`; a third-party namespace is not discovered at runtime.
+     * The plugin mounts its own contribution through `ctx.remote.$mount()`, and
+     * then `remote.textAnnotator` becomes a normal traced child service.
+     * Client codecs are not executed for unary calls; they still carry the
+     * strict shape the Gateway validates when mounting.
+     */
+    const passThroughCodec = function (name) {
+      const schema = { parse: function (value) { return value } }
+      return { mode: 'strict', typeSymbol: 'dsh-text-annotator#' + name, schema: schema, create: function () { return schema } }
+    }
+    const WRITE_REMOTE_CONTRIBUTION = {
+      package: 'dsh-text-annotator',
+      descriptors: [{
+        id: 'dsh-text-annotator#textAnnotator/writeFile',
+        service: 'textAnnotator',
+        namespace: 'textAnnotator',
+        method: 'writeFile',
+        invocation: { kind: 'direct' },
+        parameters: [{
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: passThroughCodec('WriteFileRequest'),
+        }],
+        result: passThroughCodec('WriteFileResult'),
+      }],
+    }
 
     const zh = {
       'tab.title': '文本标注',
@@ -1685,7 +1716,7 @@ window.__ModuleLoader__.load({
      * Register the page type, its body and chip, and the header entry.
      * @param ctx - client root context carrying slots, copy, the right Sidebar, Remote, and Sessions.
      */
-    function apply(ctx) {
+    async function apply(ctx) {
       const translate = function translate(key, params) {
         return ctx.locale.bind(NS)(key, params)
       }
@@ -1800,6 +1831,18 @@ window.__ModuleLoader__.load({
           }, TabTitle)
         })
       }, 'dsh-text-annotator: tab title')
+
+      // Expose `textAnnotator/writeFile` to this plugin's own client fiber.
+      // Keep a failure contained: reading and annotation still work without it.
+      if (ctx.remote && typeof ctx.remote.$mount === 'function') {
+        try {
+          await ctx.remote.$mount(WRITE_REMOTE_CONTRIBUTION)
+        } catch (error) {
+          if (typeof console !== 'undefined' && typeof console.error === 'function') {
+            console.error('dsh-text-annotator: failed to mount write Remote', error)
+          }
+        }
+      }
     }
 
     return {
