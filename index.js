@@ -10,7 +10,7 @@
 export const inject = ['fs', 'sessions', 'sandboxPolicy']
 
 export function apply(ctx) {
-  ctx.provide('textAnnotator', {
+  const service = {
     /**
      * Replace one UTF-8 text file after checking its loaded version.
      * @param {object} request - Session, path, complete content, and read version.
@@ -38,5 +38,16 @@ export function apply(ctx) {
       )
       return { version: outcome.version, absolutePath: ctx.fs.processPath(target) }
     },
+  }
+
+  // DSH 0.3's Gateway requires the visible binding on the Service object before
+  // it will dispatch a strict Typert invocation to it. Keep the binding's
+  // `service` field identical to the object registered under the Cordis key.
+  service.typertRemote = Object.freeze({
+    service,
+    serviceKey: 'textAnnotator',
+    namespace: 'textAnnotator',
   })
+
+  ctx.provide('textAnnotator', service)
 }

@@ -1,6 +1,6 @@
 {
   "name": "dsh-text-annotator",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Annotate a text file in the right sidebar: pick lines, write a note, and send the quote into the current session.",
   "type": "module",
