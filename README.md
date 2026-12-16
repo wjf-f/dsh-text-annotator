@@ -69,7 +69,8 @@ its own top. The two independent mode toggles are:
 
 - **标注 / Annotate** enables line selection and the floating comment box. Click it again to return to
   read-only mode; without it, clicking or dragging text does not create an annotation.
-- **编辑 / Edit** loads the complete file into an editor. **⌘/Ctrl + S** or **保存 / Save** writes it;
+- **编辑 / Edit** loads the complete file into an editor with a synchronized line-number gutter
+  (wrapped lines stay aligned when soft wrap is on). **⌘/Ctrl + S** or **保存 / Save** writes it;
   **放弃修改 / Discard changes** restores the loaded text and leaves edit mode. Annotation and editing
   are mutually exclusive, and a dirty editor cannot be left silently.
 

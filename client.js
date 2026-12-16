@@ -600,10 +600,17 @@ window.__ModuleLoader__.load({
       .dta-iconbtn:disabled{opacity:.45;cursor:default;}
       .dta-iconbtn:disabled:hover{background:transparent;}
       .dta-iconbtn.is-active{color:var(--dsw-alias-state-business-primary,#4176e6);background:rgba(65,118,230,.1);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4176e6) 10%,transparent);}
-      .dta-editor-wrap{flex:1 1 auto;min-height:120px;display:flex;padding:8px;}
-      .dta-editor{flex:1;min-width:0;min-height:100%;box-sizing:border-box;resize:none;padding:10px 12px;border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.3));border-radius:var(--dsw-radius-md,8px);outline:none;background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary,CanvasText);-webkit-text-fill-color:var(--dsw-alias-label-primary,CanvasText);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.65;tab-size:2;}
-      .dta-editor:focus{border-color:var(--dsw-alias-state-business-primary,#4176e6);}
+      .dta-editor-wrap{position:relative;flex:1 1 auto;min-height:120px;display:flex;align-items:stretch;padding:8px;overflow:hidden;}
+      .dta-editor-frame{flex:1 1 auto;min-width:0;min-height:0;display:flex;align-items:stretch;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.3));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1,transparent);overflow:hidden;}
+      .dta-editor-frame:focus-within{border-color:var(--dsw-alias-state-business-primary,#4176e6);}
+      .dta-editor-gutter{flex:none;box-sizing:border-box;overflow:hidden;padding:10px 8px 10px 6px;border-right:.5px solid var(--dsw-alias-border-l3,rgba(128,128,128,.25));background:var(--dsw-alias-bg-layer-2,transparent);color:var(--dsw-alias-label-caption,var(--dsw-alias-label-secondary,inherit));font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.65;text-align:right;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;}
+      .dta-editor-gutter-inner{display:flex;flex-direction:column;will-change:transform;}
+      .dta-editor-lineno{flex:none;height:auto;line-height:1.65;white-space:pre;}
+      .dta-editor{flex:1;min-width:0;min-height:100%;box-sizing:border-box;resize:none;padding:10px 12px;border:0;outline:none;background:transparent;color:var(--dsw-alias-label-primary,CanvasText);-webkit-text-fill-color:var(--dsw-alias-label-primary,CanvasText);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.65;tab-size:2;white-space:pre;overflow:auto;}
+      .dta-editor.is-wrap{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;}
       .dta-editor:disabled{opacity:.6;}
+      .dta-editor-mirror{position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;box-sizing:border-box;margin:0;padding:0;border:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.65;tab-size:2;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;}
+      .dta-editor-mirror-line{display:block;width:100%;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;}
       .dta-editor-dock{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-top:.5px solid var(--dsw-alias-border-l3,rgba(128,128,128,.28));font-size:12px;}
       .dta-editor-state{color:var(--dsw-alias-state-warn-primary,#b7791f);}
       .dta-editor-state.is-clean{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary,inherit));}
@@ -772,6 +779,8 @@ window.__ModuleLoader__.load({
       const editSeqRef = useRef(0)
       const scrollRef = useRef(null)
       const editorRef = useRef(null)
+      const gutterInnerRef = useRef(null)
+      const editorMirrorRef = useRef(null)
       // One remembered reading position shared by the read-only viewer, the
       // annotation viewer, and the editor. It stores a line anchor plus raw
       // scroll offsets: text rows and editor lines have different heights, so a
@@ -790,6 +799,50 @@ window.__ModuleLoader__.load({
           }
         } catch (_error) { /* keep the CSS-derived fallback */ }
         return 19.8
+      }
+
+      /** Move the editor's line-number gutter with the textarea's vertical scroll. */
+      function syncEditorGutter(field) {
+        const inner = gutterInnerRef.current
+        if (!inner || !field) return
+        inner.style.transform = 'translateY(' + (-(field.scrollTop || 0)) + 'px)'
+      }
+
+      /**
+       * Align each gutter row with the height its logical line occupies in the
+       * textarea. With soft wrap off every row uses the CSS line-height; with
+       * soft wrap on, a hidden mirror with the same width/font measures wrapped
+       * line heights and the gutter copies them.
+       */
+      function layoutEditorGutter() {
+        const field = editorRef.current
+        const inner = gutterInnerRef.current
+        if (!field || !inner) return
+        const rows = inner.children
+        if (wrap) {
+          const mirror = editorMirrorRef.current
+          if (mirror) {
+            try {
+              const style = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+                ? window.getComputedStyle(field)
+                : null
+              const paddingLeft = style ? parseFloat(style.paddingLeft) || 0 : 0
+              const paddingRight = style ? parseFloat(style.paddingRight) || 0 : 0
+              const contentWidth = Math.max(20, field.clientWidth - paddingLeft - paddingRight)
+              mirror.style.width = contentWidth + 'px'
+              const mirrorRows = mirror.children
+              for (let index = 0; index < rows.length; index += 1) {
+                const measured = mirrorRows[index] && typeof mirrorRows[index].getBoundingClientRect === 'function'
+                  ? mirrorRows[index].getBoundingClientRect().height
+                  : 0
+                rows[index].style.height = (measured > 0 ? measured : 19.8) + 'px'
+              }
+            } catch (_error) { /* keep uniform line-height rows */ }
+          }
+        } else {
+          for (let index = 0; index < rows.length; index += 1) rows[index].style.height = ''
+        }
+        syncEditorGutter(field)
       }
 
       /** Describe the viewer's top visible line and offsets. */
@@ -882,6 +935,22 @@ window.__ModuleLoader__.load({
         if (mode !== 'edit' || editLoading || page.status !== 'ready') return
         restoreEditorView(editorRef.current)
       }, [mode, editLoading, page.status])
+
+      /** Re-align line numbers with the textarea after edits, wrap changes, or mounting. */
+      useLayoutEffect(function alignEditorLineNumbers() {
+        if (mode !== 'edit' || editLoading || page.status !== 'ready') return
+        layoutEditorGutter()
+      }, [mode, editLoading, page.status, wrap, draft])
+
+      /** Re-measure wrapped line heights when the editor column changes width. */
+      useEffect(function observeEditorWidth() {
+        if (mode !== 'edit' || editLoading || page.status !== 'ready') return undefined
+        const field = editorRef.current
+        if (!field || typeof ResizeObserver !== 'function') return undefined
+        const observer = new ResizeObserver(function resized() { layoutEditorGutter() })
+        observer.observe(field)
+        return function stop() { observer.disconnect() }
+      }, [mode, editLoading, page.status, wrap])
 
       /** Open the file named by a navigation parameter, when an opener passes one. */
       useEffect(function followNavigation() {
@@ -1685,39 +1754,57 @@ window.__ModuleLoader__.load({
         } catch (_error) { /* the browser may already have released it */ }
       }
 
-      /** Complete-file editor, entered only through the explicit edit toggle. */
+      /** Complete-file editor with a synchronized line-number gutter. */
       function renderEditor() {
         if (editLoading) return h('div', { className: 'dta-center' }, t('edit.loading'))
+        const lines = draft.split('\n')
+        const lineCount = Math.max(1, lines.length)
+        const gutterWidth = Math.max(3.2, String(lineCount).length + 2.2) + 'em'
         return h('div', { className: 'dta-editor-wrap' },
-          h('textarea', {
-            ref: editorRef,
-            className: 'dta-editor',
-            wrap: wrap ? 'soft' : 'off',
-            value: draft,
-            disabled: savingEdit,
-            spellCheck: false,
-            'aria-label': t('mode.edit'),
-            onChange: function change(event) { setDraft(event.target.value) },
-            onKeyDown: function keyDown(event) {
-              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-                event.preventDefault()
-                saveEdit()
-                return
-              }
-              if (event.key === 'Tab') {
-                event.preventDefault()
-                const field = event.currentTarget
-                const start = field.selectionStart
-                const end = field.selectionEnd
-                const next = draft.slice(0, start) + '  ' + draft.slice(end)
-                setDraft(next)
-                requestAnimationFrame(function restoreCaret() {
-                  field.selectionStart = start + 2
-                  field.selectionEnd = start + 2
-                })
-              }
-            },
-          }),
+          h('div', { className: 'dta-editor-frame' },
+            h('div', { className: 'dta-editor-gutter', style: { width: gutterWidth }, 'aria-hidden': true },
+              h('div', { className: 'dta-editor-gutter-inner', ref: gutterInnerRef },
+                lines.map(function gutterLine(_line, index) {
+                  return h('div', { key: index, className: 'dta-editor-lineno' }, index + 1)
+                }),
+              ),
+            ),
+            h('textarea', {
+              ref: editorRef,
+              className: wrap ? 'dta-editor is-wrap' : 'dta-editor',
+              wrap: wrap ? 'soft' : 'off',
+              value: draft,
+              disabled: savingEdit,
+              spellCheck: false,
+              'aria-label': t('mode.edit'),
+              onChange: function change(event) { setDraft(event.target.value) },
+              onScroll: function scrollEditor() { syncEditorGutter(editorRef.current) },
+              onKeyDown: function keyDown(event) {
+                if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+                  event.preventDefault()
+                  saveEdit()
+                  return
+                }
+                if (event.key === 'Tab') {
+                  event.preventDefault()
+                  const field = event.currentTarget
+                  const start = field.selectionStart
+                  const end = field.selectionEnd
+                  const next = draft.slice(0, start) + '  ' + draft.slice(end)
+                  setDraft(next)
+                  requestAnimationFrame(function restoreCaret() {
+                    field.selectionStart = start + 2
+                    field.selectionEnd = start + 2
+                  })
+                }
+              },
+            }),
+          ),
+          wrap ? h('div', { className: 'dta-editor-mirror', ref: editorMirrorRef, 'aria-hidden': true },
+            lines.map(function mirrorLine(line, index) {
+              return h('div', { key: index, className: 'dta-editor-mirror-line' }, line === '' ? '\u200b' : line)
+            }),
+          ) : null,
         )
       }
 
