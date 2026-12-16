@@ -63,7 +63,9 @@ control. Soft wrap is enabled by default: long lines fold to the
 panel width without changing file content; turn it off to scroll horizontally. The preference is
 remembered per tab and also applies to the editor.
 
-The two independent mode toggles are:
+Switching between read-only, annotation, and edit modes keeps the current scroll position, and
+reloading the same file does not jump back to the top either. Opening a different file starts at
+its own top. The two independent mode toggles are:
 
 - **标注 / Annotate** enables line selection and the floating comment box. Click it again to return to
   read-only mode; without it, clicking or dragging text does not create an annotation.

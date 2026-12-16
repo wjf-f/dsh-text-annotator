@@ -771,8 +771,117 @@ window.__ModuleLoader__.load({
       const generationRef = useRef(0)
       const editSeqRef = useRef(0)
       const scrollRef = useRef(null)
+      const editorRef = useRef(null)
+      // One remembered reading position shared by the read-only viewer, the
+      // annotation viewer, and the editor. It stores a line anchor plus raw
+      // scroll offsets: text rows and editor lines have different heights, so a
+      // mode change maps by line instead of copying pixels directly.
+      const viewAnchorRef = useRef({ surface: 'text', line: 1, offset: 0, top: 0, left: 0 })
+      const scrollPathRef = useRef(path)
       const commentRef = useRef(null)
       const dirty = mode === 'edit' && draft !== original
+
+      /** Editor line height from computed style (the fallback matches the CSS). */
+      function editorLineHeight(element) {
+        try {
+          if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+            const computed = parseFloat(window.getComputedStyle(element).lineHeight)
+            if (Number.isFinite(computed) && computed > 0) return computed
+          }
+        } catch (_error) { /* keep the CSS-derived fallback */ }
+        return 19.8
+      }
+
+      /** Describe the viewer's top visible line and offsets. */
+      function readTextAnchor(container) {
+        const top = container.scrollTop || 0
+        const left = container.scrollLeft || 0
+        const rows = typeof container.querySelectorAll === 'function' ? container.querySelectorAll('[data-line]') : []
+        if (rows.length === 0) return { surface: 'text', line: 1, offset: 0, top, left }
+        let target = rows[0]
+        for (let index = 0; index < rows.length; index += 1) {
+          const row = rows[index]
+          if (row.offsetTop + row.offsetHeight > top + 0.5) { target = row; break }
+          target = row
+        }
+        const line = Number(target.dataset && target.dataset.line) || 1
+        const offset = Math.max(0, top - target.offsetTop)
+        return { surface: 'text', line, offset, top, left }
+      }
+
+      /** Describe the editor's approximate top line and offsets. */
+      function readEditorAnchor(field) {
+        const top = field.scrollTop || 0
+        const left = field.scrollLeft || 0
+        const lineHeight = editorLineHeight(field)
+        const line = Math.floor(top / lineHeight) + 1
+        const offset = top - (line - 1) * lineHeight
+        return { surface: 'edit', line, offset, top, left }
+      }
+
+      /** A different file starts at its own top, not at the previous file's offset. */
+      useEffect(function resetScrollOnFileChange() {
+        if (scrollPathRef.current === path) return
+        scrollPathRef.current = path
+        viewAnchorRef.current = { surface: 'text', line: 1, offset: 0, top: 0, left: 0 }
+      }, [path])
+
+      /** Capture the active surface before a mode change or reload unmounts it. */
+      function captureCurrentScroll() {
+        if (mode === 'edit') {
+          if (editorRef.current) viewAnchorRef.current = readEditorAnchor(editorRef.current)
+        } else if (scrollRef.current) {
+          viewAnchorRef.current = readTextAnchor(scrollRef.current)
+        }
+      }
+
+      /** Restore the text viewer from the shared anchor. */
+      function restoreTextView(element) {
+        if (!element) return
+        const saved = viewAnchorRef.current
+        let top = saved.top || 0
+        if (saved.surface !== 'text') {
+          const rows = typeof element.querySelectorAll === 'function' ? element.querySelectorAll('[data-line]') : []
+          let target = rows.length > 0 ? rows[0] : null
+          for (let index = 0; index < rows.length; index += 1) {
+            const line = Number(rows[index].dataset && rows[index].dataset.line) || 0
+            target = rows[index]
+            if (line >= saved.line) break
+          }
+          top = target ? target.offsetTop + Math.min(saved.offset || 0, Math.max(0, target.offsetHeight - 1)) : 0
+        }
+        const maxTop = Math.max(0, element.scrollHeight - element.clientHeight)
+        const maxLeft = Math.max(0, element.scrollWidth - element.clientWidth)
+        element.scrollTop = Math.min(Math.max(0, top), maxTop)
+        element.scrollLeft = Math.min(Math.max(0, saved.left || 0), maxLeft)
+      }
+
+      /** Restore the editor from the shared anchor. */
+      function restoreEditorView(element) {
+        if (!element) return
+        const saved = viewAnchorRef.current
+        let top = saved.top || 0
+        if (saved.surface !== 'edit') {
+          const lineHeight = editorLineHeight(element)
+          top = (Math.max(1, saved.line || 1) - 1) * lineHeight + Math.min(saved.offset || 0, Math.max(0, lineHeight - 1))
+        }
+        const maxTop = Math.max(0, element.scrollHeight - element.clientHeight)
+        const maxLeft = Math.max(0, element.scrollWidth - element.clientWidth)
+        element.scrollTop = Math.min(Math.max(0, top), maxTop)
+        element.scrollLeft = Math.min(Math.max(0, saved.left || 0), maxLeft)
+      }
+
+      /** Restore the text viewer after returning from edit mode or a reload. */
+      useLayoutEffect(function restoreTextViewScroll() {
+        if (mode === 'edit' || page.status !== 'ready') return
+        restoreTextView(scrollRef.current)
+      }, [mode, page.status])
+
+      /** Restore the editor after its complete file finishes loading. */
+      useLayoutEffect(function restoreEditorViewScroll() {
+        if (mode !== 'edit' || editLoading || page.status !== 'ready') return
+        restoreEditorView(editorRef.current)
+      }, [mode, editLoading, page.status])
 
       /** Open the file named by a navigation parameter, when an opener passes one. */
       useEffect(function followNavigation() {
@@ -1154,6 +1263,7 @@ window.__ModuleLoader__.load({
           setStatus({ kind: 'error', message: t('edit.unsaved') })
           return
         }
+        captureCurrentScroll()
         setStatus(null)
         if (mode === 'edit') editSeqRef.current += 1
         clearSelection()
@@ -1167,12 +1277,14 @@ window.__ModuleLoader__.load({
             setStatus({ kind: 'error', message: t('edit.unsaved') })
             return
           }
+          captureCurrentScroll()
           editSeqRef.current += 1
           setMode('read')
           setStatus(null)
           return
         }
         if (page.status !== 'ready') return
+        captureCurrentScroll()
         clearSelection()
         setMode('edit')
         setEditLoading(true)
@@ -1200,6 +1312,7 @@ window.__ModuleLoader__.load({
       /** Atomically save the editor, refusing to overwrite a newer file version. */
       function saveEdit() {
         if (!dirty || savingEdit || editLoading) return
+        captureCurrentScroll()
         setSavingEdit(true)
         setStatus(null)
         Promise.resolve()
@@ -1228,6 +1341,7 @@ window.__ModuleLoader__.load({
 
       /** Restore the loaded text and leave edit mode. */
       function discardEdit() {
+        captureCurrentScroll()
         editSeqRef.current += 1
         setDraft(original)
         setMode('read')
@@ -1295,7 +1409,7 @@ window.__ModuleLoader__.load({
           !showPicker && page.status === 'error' ? h('div', { className: 'dta-center dta-center-error' },
             h('div', null, t('panel.error')),
             h('div', { className: 'dta-hint' }, String(page.error || '')),
-            h('button', { className: 'dta-more', type: 'button', onClick: function retry() { setReloadToken(function bump(token) { return token + 1 }) } }, t('panel.retry')),
+            h('button', { className: 'dta-more', type: 'button', onClick: function retry() { captureCurrentScroll(); setReloadToken(function bump(token) { return token + 1 }) } }, t('panel.retry')),
           ) : null,
           !showPicker && page.status === 'ready' && page.lines.length === 0 ? h('div', { className: 'dta-center' }, t('panel.empty')) : null,
           !showPicker && page.status === 'ready' && mode === 'edit' ? renderEditor() : null,
@@ -1349,7 +1463,7 @@ window.__ModuleLoader__.load({
           h('button', {
             className: 'dta-iconbtn', type: 'button', title: t('panel.reload'), 'aria-label': t('panel.reload'),
             disabled: !path || mode === 'edit',
-            onClick: function reload() { setReloadToken(function bump(token) { return token + 1 }) },
+            onClick: function reload() { captureCurrentScroll(); setReloadToken(function bump(token) { return token + 1 }) },
           }, h(ReloadIcon, { size: 17 })),
         )
       }
@@ -1576,6 +1690,7 @@ window.__ModuleLoader__.load({
         if (editLoading) return h('div', { className: 'dta-center' }, t('edit.loading'))
         return h('div', { className: 'dta-editor-wrap' },
           h('textarea', {
+            ref: editorRef,
             className: 'dta-editor',
             wrap: wrap ? 'soft' : 'off',
             value: draft,
